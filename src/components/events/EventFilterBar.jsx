@@ -2,20 +2,20 @@ import { useDebounce } from "@/hooks/useDebouncing";
 import { useEventFilters } from "@/hooks/useEventFilters";
 import api from "@/lib/axios";
 import {
-  parseISO,
+  addDays,
+  addMonths,
+  endOfMonth,
   format,
   isSaturday,
   nextSaturday,
-  addDays,
-  endOfMonth,
-  addMonths,
+  parseISO,
   startOfMonth,
 } from "date-fns";
 import {
-  CalendarDays,
+  Calendar,
   ChevronDown,
   MapPin,
-  RefreshCcw,
+  RotateCcw,
   Search,
   X,
 } from "lucide-react";
@@ -43,20 +43,28 @@ export const EventFilterBar = memo(() => {
   const [categories, setCategories] = useState([]);
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
   const [searchVal, setSearchVal] = useState(filters.search);
-  const deboncedValue = useDebounce(searchVal, 350);
+  const debouncedValue = useDebounce(searchVal, 350);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [calendarTab, setCalendarTab] = useState("dates");
   const [range, setRange] = useState({
-    from: filters.startDate ? parseISO(filters.startDate) : undefined,
-    to: filters.endDate ? parseISO(filters.endDate) : undefined,
+    from: filters.startDate ? parseISO(filters.startDate) : null,
+    to: filters.endDate ? parseISO(filters.endDate) : null,
   });
-  const datePickerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
+  const datePickerRef = useRef(null);
+ 
+  useEffect(() => {
+      setSearchVal(filters.search);
+  }, [filters.search]);
 
-  const isDebounsing = searchVal.trim() !== filters.search.trim();
-  const [cityOpen, setCityOpen] = useState(false);
-  const [dateOpen, setDateOpen] = useState(false);
-  const [sortOpen, setSortOpen] = useState(false);
+  useEffect(() => {
+    setRange({
+      from: filters.startDate ? parseISO(filters.startDate) : null,
+      to: filters.endDate ? parseISO(filters.endDate) : null,
+    });
+  }, [filters.startDate, filters.endDate]);
+
+  const isDebouncing = searchVal.trim() !== filters.search.trim();
 
   function handleFormatChange(format) {
     updateParams({ format });
@@ -68,25 +76,27 @@ export const EventFilterBar = memo(() => {
 
   function handleSearch(e) {
     e.preventDefault();
-    updateParams({ search: deboncedValue.trim() });
+    updateParams({ search: searchVal.trim() });
   }
 
-  function clearSearch() {
-    setSearchVal("");
-    updateParams({ search: "" });
-  }
-  useEffect(() => {
-    if (filters.search === "") {
-      setSearchVal("");
-    }
-  }, [filters.search]);
   function handleChangeCity(city) {
     updateParams({ city: city === "All" ? "" : city });
   }
 
+  function clearSearch() {
+    setSearchVal("");
+    // updateParams({ search: "" });
+  }
+
   function handleSorting(e) {
-    const [sort, order] = e?.target?.value.split("_");
+    const [sort, order] = e.target.value.split("_");
     updateParams({ sort, order });
+  }
+
+  function clearDate(e) {
+    e.stopPropagation();
+    setRange({ from: undefined, to: undefined });
+    updateParams({ startDate: null, endDate: null });
   }
 
   function handleRangeSelect(_, triggerDate) {
@@ -96,31 +106,43 @@ export const EventFilterBar = memo(() => {
       return;
     }
 
-    const clickedTime = new Date(triggerDate).getTime();
-
+    let clickedTime = new Date(triggerDate).getTime(); // converted into timestamp
     let fromTime = range.from ? new Date(range.from).getTime() : undefined;
     let toTime = range.to ? new Date(range.to).getTime() : undefined;
-
     let hasRangeActive = Boolean(fromTime && toTime && fromTime !== toTime);
 
     let nextRange;
 
+    // if (clickedTime === fromTime || clickedTime === toTime) {
+    //   // double click
+    //   nextRange = { from: triggerDate, to: triggerDate };
+    // } else if (clickedTime < fromTime) {
+    //   // clicked on past date -> reset
+    //   nextRange = { from: triggerDate, to: triggerDate };
+    // } else if (hasRangeActive) {
+    //   //if full range was active
+    //   nextRange = { from: triggerDate, to: triggerDate };
+    // } else if (clickedTime > fromTime) {
+    //   // clicked on future date -> select range
+    //   nextRange = { from: range.from, to: triggerDate };
+    // } else {
+    //   //inital/ single click
+    //   nextRange = { from: triggerDate, to: triggerDate };
+    // }
+
     if (!hasRangeActive && clickedTime > fromTime) {
+      // clicked on future date -> select range
       nextRange = { from: range.from, to: triggerDate };
     } else {
+      //inital/ single click
       nextRange = { from: triggerDate, to: triggerDate };
     }
+
     setRange(nextRange);
     updateParams({
       startDate: format(nextRange.from, "yyyy-MM-dd"),
       endDate: format(nextRange.to, "yyyy-MM-dd"),
     });
-  }
-
-  function clearDate() {
-    setRange({ from: undefined, to: undefined });
-    updateParams({ startDate: null, endDate: null });
-    return;
   }
 
   async function fetchCategories() {
@@ -137,14 +159,15 @@ export const EventFilterBar = memo(() => {
   }, []);
 
   useEffect(() => {
-    const trimedValue = deboncedValue.trim();
-    if (trimedValue !== filters.search) {
-      updateParams({ search: trimedValue });
+    const trimmedValue = debouncedValue.trim();
+    if (trimmedValue !== filters.search) {
+      updateParams({ search: trimmedValue });
     }
-  }, [deboncedValue]);
+  }, [debouncedValue]);
 
   const activeFormat = filters.format;
   const activeCategory = filters.category;
+  const activeSorting = `${filters.sort}_${filters.order}`;
 
   const totalCategoryEvent = useMemo(() => {
     return categories.reduce((acc, currVal) => {
@@ -155,12 +178,46 @@ export const EventFilterBar = memo(() => {
 
   function applyPreset(id) {
     const today = new Date();
+    // let nextRange;
+    // if (id === "today") {
+    //   nextRange = {
+    //     from: today,
+    //     to: today,
+    //   };
+    // }
+
+    // if (id === "weekend") {
+    //   const sat = isSaturday(today) ? today : nextSaturday(today);
+    //   nextRange = {
+    //     from: sat,
+    //     to: addDays(sat, 1),
+    //   };
+    // }
+
+    // if (id === "week") {
+    //   nextRange = {
+    //     from: today,
+    //     to: addDays(today, 7),
+    //   };
+    // }
+
+    // if (id === "month") {
+    //   nextRange = {
+    //     from: today,
+    //     to: endOfMonth(today),
+    //   };
+    // }
+
+    // if (id === "nextMonth") {
+    //   const next = addMonths(today, 1);
+    //   nextRange = {
+    //     from: startOfMonth(next),
+    //     to: endOfMonth(next),
+    //   };
+    // }
 
     const presets = {
-      today: () => ({
-        from: today,
-        to: today,
-      }),
+      today: () => ({ from: today, to: today }),
       weekend: () => {
         const sat = isSaturday(today) ? today : nextSaturday(today);
         return {
@@ -168,7 +225,7 @@ export const EventFilterBar = memo(() => {
           to: addDays(sat, 1),
         };
       },
-      week: () => ({ from: addDays(today, 1), to: addDays(today, 7) }),
+      week: () => ({ from: today, to: addDays(today, 7) }),
       month: () => ({ from: today, to: endOfMonth(today) }),
       nextMonth: () => {
         const next = addMonths(today, 1);
@@ -179,12 +236,12 @@ export const EventFilterBar = memo(() => {
       },
     };
 
-    const rageFun = presets[id];
-    if (!rageFun) return;
+    const rangeFun = presets[id];
+    if (!rangeFun) return;
 
-    const { from, to } = rageFun();
+    const { from, to } = rangeFun();
 
-    setRange({ from: from, to: to });
+    setRange({ from, to });
     updateParams({
       startDate: format(from, "yyyy-MM-dd"),
       endDate: format(to, "yyyy-MM-dd"),
@@ -192,23 +249,23 @@ export const EventFilterBar = memo(() => {
     setIsDatePickerOpen(false);
   }
 
-  function dateLable() {
+  function dateLabel() {
     const from = range?.from;
     const to = range?.to;
+    // koi bhi date selected nhi hai
     if (!from) {
-      return "Filter by date";
+      return "Filter by Date";
     }
-
+    // only from date selected hai
     if (new Date(from).getTime() === new Date(to).getTime()) {
       return format(from, "MMM dd, yyyy");
     }
-
+    // range selected hai
     return `${format(from, "MMM dd")} - ${format(to, "MMM dd, yyyy")}`;
   }
 
   useEffect(() => {
     if (!isDatePickerOpen) return;
-
     function closeDatePicker(e) {
       if (datePickerRef.current && !datePickerRef.current.contains(e.target)) {
         setIsDatePickerOpen(false);
@@ -234,9 +291,7 @@ export const EventFilterBar = memo(() => {
       <div className="bg-white rounded-2xl border border-[#EBE8DF] p-3 shadow-subtle flex flex-col md:flex-row items-stretch md:items-center gap-3">
         {/* Search Input */}
         <div className="relative flex-1">
-          <span className="text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 text-xs">
-            <Search className="w-4 h-4 shrink-0" />
-          </span>
+          <Search className="text-stone-400 w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-xs" />
           <form onSubmit={handleSearch}>
             <input
               value={searchVal}
@@ -244,18 +299,19 @@ export const EventFilterBar = memo(() => {
               type="text"
               name="search"
               placeholder="Search by topic, category, artist, city, or venue..."
-              className={`w-full pl-9 pr-9 py-2 text-sm rounded-xl bg-[#FAF9F5] border border-[#DDD9CE] focus:bg-white focus:border-[#E65100] focus:ring-2 focus:ring-[#E65100]/20 text-[#111] placeholder-stone-400 outline-none transition-all ${isDebounsing ? "pr-15" : "pr-9"}`}
+              className={`w-full pl-9 py-2 text-sm rounded-xl bg-[#FAF9F5] border border-[#DDD9CE] focus:bg-white focus:border-[#E65100] focus:ring-2 focus:ring-[#E65100]/20 text-[#111] placeholder-stone-400 outline-none transition-all ${isDebouncing ? "pr-15" : "pr-9"}`}
             />
           </form>
+
           <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-            {isDebounsing && (
-              <span className=" w-4 h-4 border-2 border-stone-300 border-t-[#E65100] rounded-full animate-spin" />
+            {isDebouncing && (
+              <span className="w-3.5 h-3.5 border-2 border-stone-300 border-t-[#E65100] rounded-full animate-spin" />
             )}
 
             {searchVal && (
               <button
-                onClick={clearSearch}
                 type="button"
+                onClick={clearSearch}
                 aria-label="Clear search"
                 className="text-stone-400 hover:text-stone-700 transition-colors p-0.5 rounded cursor-pointer"
               >
@@ -267,63 +323,47 @@ export const EventFilterBar = memo(() => {
 
         {/* City Filter */}
         <div className="relative min-w-37.5">
-          <span className="text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs">
-            <MapPin className="w-4 h-4" />
-          </span>
+          <MapPin className="text-stone-400 absolute w-4 h-4 left-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs" />
           <select
-            onChange={(e) => {
-              handleChangeCity(e.target.value);
-            }}
-            onClick={() => setCityOpen((prev) => !prev)}
             value={filters.city}
             name="city"
+            onChange={(e) => handleChangeCity(e.target.value)}
             className="w-full pl-8 pr-7 py-2 text-xs font-medium rounded-xl bg-[#FAF9F5] border border-[#DDD9CE] focus:border-[#E65100] outline-none text-stone-800 appearance-none cursor-pointer"
           >
-            {CITIES.map((city, i) => {
-              return (
-                <option key={i} value={city}>
-                  {city === "All" ? "All locations" : city}
-                </option>
-              );
-            })}
+            {CITIES.map((city, i) => (
+              <option value={city} key={i}>
+                {city === "All" ? "All locations" : city}
+              </option>
+            ))}
+
             {!CITIES.includes(filters.city) && (
               <option value={filters.city}>{filters.city}</option>
             )}
           </select>
-          <span className="text-stone-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs">
-            <ChevronDown
-              className={`w-4 h-4 transition-transform  ${cityOpen ? "rotate-180" : ""}`}
-            />
-          </span>
+          <ChevronDown className="text-stone-400 w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs" />
         </div>
 
         {/* Date Filter */}
-        <div className="relative" ref={datePickerRef}>
+        <div className="relative min-w-35" ref={datePickerRef}>
           <button
-            onClick={() => {
-              setIsDatePickerOpen((prev) => !prev);
-              setDateOpen((prev) => !prev);
-            }}
             type="button"
+            onClick={() => setIsDatePickerOpen((prev) => !prev)}
             className={`w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 px-3.5 py-2 text-xs font-medium rounded-xl border transition-all cursor-pointer select-none ${
               range?.from
                 ? "bg-orange-50 border-orange-200 text-[#C2410C]"
                 : "bg-[#FAF9F5] border-[#DDD9CE] text-stone-700 hover:bg-stone-100"
             }`}
           >
-            <span>
-              <CalendarDays className="w-4 h-4" />
-            </span>
-            <span>{dateLable()}</span>
-            <span className="text-stone-400 text-xs">
-              {range.from ? (
-                <X className="w-4 h-4" onClick={clearDate} />
-              ) : (
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform  ${dateOpen ? "rotate-180" : ""}`}
-                />
-              )}
-            </span>
+            <Calendar className=" w-4 h-4 absolute  left-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs" />
+            <span className="w-full pl-8 pr-7">{dateLabel()}</span>
+            {range.from ? (
+              <X
+                className=" hover:text-rose-600 w-4 h-4 absolute z-100 right-3 top-1/2 -translate-y-1/2  text-xs"
+                onClick={clearDate}
+              />
+            ) : (
+              <ChevronDown className=" w-4 h-4 z-100 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs" />
+            )}
           </button>
 
           {isDatePickerOpen && (
@@ -332,32 +372,24 @@ export const EventFilterBar = memo(() => {
               <div className="flex justify-center mb-4 sm:mb-5">
                 <div className="inline-flex p-1 bg-[#EBEAE5] rounded-full">
                   <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCalendarTab("dates");
-                    }}
                     type="button"
-                    className={`px-5 sm:px-7 py-1.5 sm:py-2 rounded-full text-xs font-bold transition-all cursor-pointer
-                      ${
-                        calendarTab === "dates"
-                          ? "bg-white text-stone-900 shadow-sm"
-                          : "text-stone-600 hover:text-stone-900"
-                      } `}
+                    onClick={() => setCalendarTab("dates")}
+                    className={`px-5 sm:px-7 py-1.5 sm:py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      calendarTab === "dates"
+                        ? "bg-white text-stone-900 shadow-sm"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
                   >
                     Dates
                   </button>
                   <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCalendarTab("flexible");
-                    }}
                     type="button"
-                    className={`px-5 sm:px-7 py-1.5 sm:py-2 rounded-full text-xs font-bold transition-all cursor-pointer
-                       ${
-                         calendarTab === "flexible"
-                           ? "bg-white text-stone-900 shadow-sm"
-                           : "text-stone-600 hover:text-stone-900"
-                       } `}
+                    onClick={() => setCalendarTab("flexible")}
+                    className={`px-5 sm:px-7 py-1.5 sm:py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      calendarTab === "flexible"
+                        ? "bg-white text-stone-900 shadow-sm"
+                        : "text-stone-600 hover:text-stone-900"
+                    }`}
                   >
                     Flexible
                   </button>
@@ -369,20 +401,18 @@ export const EventFilterBar = memo(() => {
                   {/* Dual-Month Airbnb-style DayPicker */}
                   <div className="flex justify-center overflow-x-auto py-1">
                     <DayPicker
+                      mode="range"
+                      pagedNavigation
                       numberOfMonths={isMobile ? 1 : 2}
                       navLayout="around"
-                      mode="range"
                       disabled={{ before: new Date() }}
-                      formatters={{
-                        formatWeekdayName: (date) => {
-                          return ["S", "M", "T", "W", "T", "F", "S"][
-                            date.getDay()
-                          ];
-                        },
-                      }}
+                      className="airbnb-day-picker"
                       selected={range}
                       onSelect={handleRangeSelect}
-                      className="airbnb-day-picker"
+                      formatters={{
+                        formatWeekdayName: (date) =>
+                          ["S", "M", "T", "W", "T", "F", "S"][date.getDay()],
+                      }}
                     />
                   </div>
                 </>
@@ -422,9 +452,9 @@ export const EventFilterBar = memo(() => {
                       },
                     ].map((p) => (
                       <button
-                        onClick={() => applyPreset(p.id)}
                         key={p.id}
                         type="button"
+                        onClick={() => applyPreset(p.id)}
                         className="p-3.5 rounded-2xl border border-[#E0DCCF] hover:border-stone-900 bg-[#FAF9F5] hover:bg-white text-left transition-all cursor-pointer group shadow-2xs hover:shadow-xs"
                       >
                         <div className="text-xs font-bold text-stone-800 group-hover:text-black">
@@ -473,42 +503,35 @@ export const EventFilterBar = memo(() => {
         </div>
 
         {/* Sorting Dropdown */}
-        <div
-          className="relative min-w-35"
-          onClick={() => setSortOpen((prev) => !prev)}
-        >
+        <div className="relative min-w-35">
           <select
             name="sort"
+            value={activeSorting}
             onChange={handleSorting}
             className="w-full px-3 py-2 text-xs font-medium rounded-xl bg-[#FAF9F5] border border-[#DDD9CE] focus:border-[#E65100] outline-none text-stone-800 appearance-none cursor-pointer"
           >
-            <option value="startDate_asc">Soonest First</option>
+            <option value="startDate_asc">Soonest first</option>
             <option value="startDate_desc">Furthest out</option>
             <option value="price_asc">Price: Low to High</option>
             <option value="price_desc">Price: High to Low</option>
             <option value="title_asc">Title: A – Z</option>
             <option value="title_desc">Title: Z – A</option>
           </select>
-          <span className="text-stone-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs">
-            <ChevronDown
-              className={`w-4 h-4 transition-transform  ${sortOpen ? "rotate-180" : ""}`}
-            />
-          </span>
+          <ChevronDown className="text-stone-400 w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs" />
         </div>
 
         {/* Reset Filters CTA */}
         {hasActiveFilters && (
           <button
-            onClick={() => {
-              resetFilters();
-              clearDate();
-            }}
             type="button"
+            onClick={(e) => {
+              resetFilters();
+              // clearDate(e);
+              setIsDatePickerOpen(false);
+            }}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors shrink-0 cursor-pointer"
           >
-            <span>
-              <RefreshCcw className="w-3.5 h-3.5" />
-            </span>
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
           </button>
         )}

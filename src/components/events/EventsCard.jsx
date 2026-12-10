@@ -32,7 +32,7 @@ export default function EventCard({ event }) {
   const dispatch = useDispatch();
   const isFavourite = useSelector((state) =>
     state?.favourites?.items.some(
-      (e) => (e.id || e._id) === (event.id || event.id),
+      (e) => (e.id || e._id) === (event.id || event._id),
     ),
   );
 
