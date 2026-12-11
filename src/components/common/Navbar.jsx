@@ -1,11 +1,15 @@
 import {
   Bookmark,
   Calendar,
+  CalendarDays,
   Compass,
+  LayoutDashboard,
+  LogOut,
   Menu,
   PlusCircle,
   Search,
   Sparkles,
+  Ticket,
   User,
   X,
 } from "lucide-react";
@@ -19,6 +23,8 @@ function Navbar() {
   const favourites = useSelector((state) => state.favourites.items);
   const [searchQuery, setSearchQuery] = useState("");
   const navigate = useNavigate();
+  const isAuthenticated = true;
+  const [userDropDownMenu, setUserDropDownMenu] = useState(false);
 
   function handleFormSubmit(e) {
     e.preventDefault();
@@ -123,11 +129,99 @@ function Navbar() {
               </Link>
             </Button>
 
-            <div className="flex items-center  gap-2">
-              <span className="px-3.5 py-1.5 text-center rounded-xl text-xs font-semibold bg-stone-100 text-stone-600 border border-[#DDD9CE] select-none shadow-xs">
-                Coming Soon
-              </span>
-            </div>
+            {isAuthenticated ? (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setUserDropDownMenu((prev) => !prev)}
+                  className="flex items-center gap-2.5 p-1.5 rounded-2xl hover:bg-black/5 transition-colors cursor-pointer select-none"
+                >
+                  <img
+                    src="https://api.dicebear.com/7.x/initials/svg?seed=John%20Doe"
+                    alt="John Doe"
+                    className="w-8 h-8 rounded-full object-cover border border-[#DDD9CE]"
+                  />
+                  <div className="text-left hidden xl:block">
+                    <p className="text-xs font-semibold text-[#111] leading-none">
+                      John
+                    </p>
+                    <p className="text-[10px] text-stone-500 capitalize">
+                      User
+                    </p>
+                  </div>
+                </button>
+                {userDropDownMenu && (
+                  <div
+                    onMouseLeave={() => setUserDropDownMenu(false)}
+                    className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-float border border-[#EBE8DF] py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                  >
+                    <div className="px-4 py-2.5 border-b border-[#F2EFE8]">
+                      <p className="text-xs font-bold text-[#111] truncate">
+                        John Doe
+                      </p>
+                      <p className="text-[11px] text-stone-500 truncate">
+                        john.doe@example.com
+                      </p>
+                    </div>
+
+                    <div className="py-1">
+                      <Link
+                        to="/profile"
+                        onClick={() => setUserDropDownMenu(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 hover:text-[#111]"
+                      >
+                        <User className="w-4 h-4 text-stone-400" />
+                        <span>My Profile</span>
+                      </Link>
+
+                      <Link
+                        to="/dashboard"
+                        onClick={() => setUserDropDownMenu(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 hover:text-[#111]"
+                      >
+                        <LayoutDashboard className="w-4 h-4 text-stone-400" />
+                        <span>Management Portal</span>
+                      </Link>
+
+                      <Link
+                        to="/my-registrations"
+                        onClick={() => setUserDropDownMenu(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 hover:text-[#111]"
+                      >
+                        <Ticket className="w-4 h-4 text-stone-400" />
+                        <span>My Tickets & Passes</span>
+                      </Link>
+
+                      <Link
+                        to="/schedule"
+                        onClick={() => setUserDropDownMenu(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 hover:text-[#111]"
+                      >
+                        <CalendarDays className="w-4 h-4 text-stone-400" />
+                        <span>My Itinerary</span>
+                      </Link>
+                    </div>
+
+                    <div className="pt-1 border-t border-[#F2EFE8]">
+                      <button
+                        type="button"
+                        onClick={() => setUserDropDownMenu(false)}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center  gap-2">
+                <span className="px-3.5 py-1.5 text-center rounded-xl text-xs font-semibold bg-stone-100 text-stone-600 border border-[#DDD9CE] select-none shadow-xs">
+                  Coming Soon
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center md:hidden gap-2">
